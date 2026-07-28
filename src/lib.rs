@@ -22,8 +22,8 @@ impl Plugin for GogGen01 {
     // Фирменные метаданные
     const NAME: &'static str = "GOG // GEN-01";
     const VENDOR: &'static str = "GOGIK";
-    const URL: &'static str = "https://gogik.audio";
-    const EMAIL: &'static str = "info@gogik.audio";
+    const URL: &'static str = "https://gogik-audio.github.io";
+    const EMAIL: &'static str = "gogik.audio@gmail.com";
 
     const VERSION: &'static str = "0.1.0";
 
@@ -67,7 +67,7 @@ impl Vst3Plugin for GogGen01 {
 impl ClapPlugin for GogGen01 {
     const CLAP_ID: &'static str = "audio.gogik.gen-01";
     const CLAP_DESCRIPTION: Option<&'static str> = Some("GOGIK Test Signal Generator");
-    const CLAP_MANUAL_URL: Option<&'static str> = Some("https://gogik.audio");
+    const CLAP_MANUAL_URL: Option<&'static str> = Some("https://gogik-audio.github.io");
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[
         ClapFeature::AudioEffect,
