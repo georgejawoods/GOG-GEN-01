@@ -5,7 +5,15 @@ edition = "2024"
 authors = ["GOGIK"]
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "lib"]
 
 [dependencies]
-nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", features = ["standalone"] }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+
+[[bin]]
+name = "gog_gen_01_desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+winres = "0.1"

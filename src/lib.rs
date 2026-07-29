@@ -1,19 +1,86 @@
 use nih_plug::prelude::*;
+use nih_plug_egui::EguiState;
 use std::sync::Arc;
 
+mod editor;
+
+#[derive(Enum, PartialEq, Clone, Copy, Debug)]
+pub enum Waveform {
+    Sine,
+    Triangle,
+    Sawtooth,
+    Square,
+    WhiteNoise,
+    Impulse,
+}
+
 // Структура плагина
-struct GogGen01 {
+pub struct GogGen01 {
     params: Arc<GogGen01Params>,
+    editor_state: Arc<EguiState>,
+    sample_rate: f32,
+    phase: f32,
+    noise_seed: u32,
 }
 
 // Параметры (крутилки-вертелки)
 #[derive(Params)]
-struct GogGen01Params {}
+struct GogGen01Params {
+    #[persist = "editor-state"]
+    pub editor_state: Arc<EguiState>,
+
+    #[id = "wave"]
+    pub waveform: EnumParam<Waveform>,
+
+    #[id = "freq"]
+    pub freq: FloatParam,
+
+    #[id = "gain"]
+    pub gain: FloatParam,
+}
+
+impl Default for GogGen01Params {
+    fn default() -> Self {
+        Self {
+            editor_state: EguiState::from_size(400, 320),
+
+            waveform: EnumParam::new("Waveform", Waveform::Sine),
+
+            freq: FloatParam::new(
+                "Frequency",
+                410.0,
+                FloatRange::Skewed { 
+                    min: 20.0, 
+                    max: 20000.0, 
+                    factor: FloatRange::skew_factor(-2.0),
+                },
+            )
+	    .with_unit(" Hz")
+	    .with_step_size(0.1)
+	    .with_smoother(SmoothingStyle::Logarithmic(50.0)),
+	    
+            gain: FloatParam::new(
+                "Gain",
+                0.1,
+                FloatRange::Linear { 
+                    min: 0.0,
+                    max: 1.0, 
+                },
+            ) 
+	    .with_step_size(0.01)
+            .with_smoother(SmoothingStyle::Linear(10.0)),
+        }
+    }
+}
 
 impl Default for GogGen01 {
     fn default() -> Self {
         Self { 
-            params: Arc::new(GogGen01Params {}), 
+            params: Arc::new(GogGen01Params::default()),
+            editor_state: EguiState::from_size(700, 450),
+            sample_rate: 44100.0,
+            phase: 0.0,
+            noise_seed: 34502,
         }
     }
 }
@@ -37,18 +104,86 @@ impl Plugin for GogGen01 {
     type SysExMessage = ();
     type BackgroundTask = ();
 
+    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
+        editor::create(self.params.clone(), self.editor_state.clone())
+    }
+
     fn params(&self) -> Arc<dyn Params> {
         self.params.clone()
+    }
+
+    fn initialize(
+        &mut self,
+        _audio_io_layout: &AudioIOLayout,
+        buffer_config: &BufferConfig,
+        _context: &mut impl InitContext<Self>,
+    ) -> bool {
+        self.sample_rate = buffer_config.sample_rate as f32;
+        true
+    }
+
+    fn reset(&mut self) {
+        self.phase = 0.0;
     }
 
     // Аудио-цикл
     fn process(
         &mut self,
-        _buffer: &mut Buffer,
+        buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
         _context: &mut impl ProcessContext<Self>,
-    ) -> ProcessStatus
-    {
+    ) -> ProcessStatus {
+        for channel_samples in buffer.iter_samples() {
+            // Расчёт сдвига фазы за один сэмпл
+            let freq = self.params.freq.value();
+            let ui_gain = self.params.gain.value();
+            let safe_gain = ui_gain * 0.5;
+            let waveform = self.params.waveform.value();
+
+            let phase_delta = freq / self.sample_rate;
+
+            // Генерация значения синуса [-1.0 .. 1.0] (TAU = 2*PI)
+            let mut sample = match waveform {
+                Waveform::Sine => {
+                    (self.phase * std::f32::consts::TAU).sin()
+                }
+                Waveform::Triangle => {
+                    if self.phase < 0.5 {
+                        4.0 * self.phase - 1.0
+                    } else {
+                        3.0 - 4.0 * self.phase
+                    }
+                }
+                Waveform::Sawtooth => {
+                    2.0 * self.phase - 1.0
+                }
+                Waveform::Square => {
+                    if self.phase < 0.5 { 1.0 } else { -1.0 }
+                }
+                Waveform::WhiteNoise => {
+                    self.noise_seed = self.noise_seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    (self.noise_seed as f32 / u32::MAX as f32) * 2.0 - 1.0
+                }
+                Waveform::Impulse => {
+                    if self.phase < phase_delta { 1.0 } else { 0.0 }
+                }
+            };
+
+            // Ослабляем громкость до -20 дБ
+            sample *= safe_gain;
+
+            // Двигаем фазу вперёд и зацикливаем её в диапазоне [0.0, 1.0]
+            self.phase += phase_delta;
+            if self.phase >= 1.0 {
+                self.phase -= 1.0;
+            }
+
+            // Записываем сэмпл в стерео канал
+            for sample_ref in channel_samples {
+                *sample_ref = sample;
+            }
+        }
+
         ProcessStatus::Normal
     }
 }
