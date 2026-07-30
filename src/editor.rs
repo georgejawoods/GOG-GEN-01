@@ -10,39 +10,34 @@ pub fn setup_industrial_style(ctx: &Context) {
     let mut visuals = Visuals::dark();
 
     // --- Цветовая палитра ---
-    let bg_color = Color32::from_rgb(22, 22, 24);       // Глубокий матовый черный для фона
-    let panel_color = Color32::from_rgb(32, 32, 35);    // Чуть более светлый для самих блоков
-    let accent_red = Color32::from_rgb(220, 50, 50);    // Наш фирменный красный
-    let text_dark = Color32::WHITE;                             // Белый читаемый текст
-    let text_light = Color32::from_rgb(220, 220, 220);  // Яркий текст
+    let bg_color = Color32::from_rgb(17, 17, 17);      
+    let panel_color = Color32::from_rgb(35, 35, 35);    
+    let accent_red = Color32::from_rgb(220, 50, 50);       
+    let text_light = Color32::from_rgb(220, 220, 220);  
 
     // Устанавливаем цвета фона
     visuals.window_fill = bg_color;
     visuals.panel_fill = bg_color;
 
     // --- Настройка виджетов (кнопки, слайдеры) ---
-    let corner_radius = CornerRadius::same(4); // Небольшое индустриальное скругление
+    let corner_radius = CornerRadius::same(2);
 
     // Неактивное состояние
     visuals.widgets.inactive.bg_fill = panel_color;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, Color32::from_rgb(15, 15, 15));
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, text_dark);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, Color32::from_gray(60));
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, Color32::from_gray(180));
     visuals.widgets.inactive.corner_radius = corner_radius;
 
     // Состояние при наведении (Hover)
-    visuals.widgets.hovered.bg_fill = Color32::from_rgb(45, 45, 50);
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, text_dark);
+    visuals.widgets.hovered.bg_fill = Color32::from_gray(55);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_gray(90));
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, text_light);
     visuals.widgets.hovered.corner_radius = corner_radius;
 
     // Активное состояние (Нажато / Выбрано)
     visuals.widgets.active.bg_fill = accent_red;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0, Color32::BLACK);
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0, Color32::BLACK); // Черный текст на красном фоне
-    visuals.widgets.active.corner_radius = corner_radius;
 
-    // Цвет ползунков у слайдеров
-    visuals.selection.bg_fill = accent_red; 
+    visuals.selection.bg_fill = accent_red;
 
     style.visuals = visuals;
     style.override_font_id = Some(FontId::monospace(14.0));
@@ -54,9 +49,9 @@ pub fn bento_frame() -> Frame {
     Frame {
         inner_margin: Margin::same(12), // Отступ внутри блока до контента
         outer_margin: Margin::same(4),  // Отступ снаружи блока до соседних блоков
-        corner_radius: CornerRadius::same(6),    // Скругление углов самой панели
-        fill: Color32::from_rgb(28, 28, 30), // Цвет фона блока
-        stroke: Stroke::new(1.5, Color32::from_rgb(10, 10, 10)), // Темная жесткая обводка для создания "глубины"
+        corner_radius: CornerRadius::same(4),    // Скругление углов самой панели
+        fill: Color32::from_rgb(22, 22, 24), // Цвет фона блока
+        stroke: Stroke::new(1.5, Color32::from_rgb(40, 40, 45)), // Темная жесткая обводка для создания "глубины"
         ..Default::default()
     }
 }
@@ -69,7 +64,7 @@ pub fn build_ui(ctx: &Context, params: &GogGen01Params, param_setter: &ParamSett
     nih_plug_egui::egui::CentralPanel::default().show(ctx, |ui| {
         
         let left_width = 170.0;
-        let gap = 5.0;
+        let gap = 4.0;
 
         ui.horizontal(|ui| {
             // Left menu
@@ -81,19 +76,27 @@ pub fn build_ui(ctx: &Context, params: &GogGen01Params, param_setter: &ParamSett
                     ui.label("01 // WAVEFORM");
                     ui.add_space(10.0);
 
-                    // BUTTONS
-                    let btn_size = vec2(left_width, 24.0);
-
                     let wave_button = |ui: &mut nih_plug_egui::egui::Ui, label: &str, wave_enum: Waveform| {
                         let is_selected = params.waveform.value() == wave_enum;
-                        let resp = ui.allocate_ui_with_layout(
-                            btn_size, 
-                            nih_plug_egui::egui::Layout::centered_and_justified(nih_plug_egui::egui::Direction::LeftToRight), 
-                            |ui| {
-                                ui.add(nih_plug_egui::egui::SelectableLabel::new(is_selected, label))
-                            }
+                        
+                        let text_color = if is_selected {
+                            Color32::WHITE
+                        } else {
+                            ui.visuals().widgets.inactive.fg_stroke.color
+                        };
+
+                        let mut button = nih_plug_egui::egui::Button::new(
+                            nih_plug_egui::egui::RichText::new(label).color(text_color)
                         );
-                        if resp.inner.clicked() {
+
+                        if is_selected {
+                            button = button
+                                .fill(Color32::from_rgb(220, 50, 50))
+                                .stroke(Stroke::NONE);
+                        }
+
+                        // Фиксируем ширину кнопки под панель
+                        if ui.add_sized(vec2(ui.available_width(), 24.0), button).clicked() {
                             param_setter.begin_set_parameter(&params.waveform);
                             param_setter.set_parameter(&params.waveform, wave_enum);
                             param_setter.end_set_parameter(&params.waveform);
@@ -154,14 +157,29 @@ pub fn build_ui(ctx: &Context, params: &GogGen01Params, param_setter: &ParamSett
                             });
 
                         ui.label(nih_plug_egui::egui::RichText::new("OCTAVE:").size(10.0).color(Color32::from_rgb(100, 100, 105)));
+
                         ui.horizontal(|ui| {
                             let mut add_oct = |label: &str, oct_val: i32| {
-                                // Делим ширину на 3 кнопки
-                                let btn_width = (ui.available_width() - 8.0) / 3.0; 
-                                if ui.add_sized(
-                                    vec2(btn_width, 20.0), 
-                                    nih_plug_egui::egui::SelectableLabel::new(params.sub_octave.value() == oct_val, label)
-                                ).clicked() {
+                                let is_selected = params.sub_octave.value() == oct_val;
+                                let btn_width = (ui.available_width() - 8.0) / 3.0;
+
+                                let text_color = if is_selected {
+                                    Color32::WHITE
+                                } else {
+                                    ui.visuals().widgets.inactive.fg_stroke.color
+                                };
+
+                                let mut button = nih_plug_egui::egui::Button::new(
+                                    nih_plug_egui::egui::RichText::new(label).color(text_color)
+                                );
+
+                                if is_selected {
+                                    button = button
+                                        .fill(Color32::from_rgb(220, 50, 50))
+                                        .stroke(Stroke::NONE);
+                                }
+
+                                if ui.add_sized(vec2(btn_width, 22.0), button).clicked() {
                                     param_setter.begin_set_parameter(&params.sub_octave);
                                     param_setter.set_parameter(&params.sub_octave, oct_val);
                                     param_setter.end_set_parameter(&params.sub_octave);
@@ -172,6 +190,7 @@ pub fn build_ui(ctx: &Context, params: &GogGen01Params, param_setter: &ParamSett
                             add_oct("-3", -3);
                         });
 
+                        ui.add_space(4.0);
                         ui.label(nih_plug_egui::egui::RichText::new("GAIN").size(10.0).color(Color32::from_rgb(100, 100, 105)));
 
                         ui.add(nih_plug_egui::widgets::ParamSlider::for_param(
