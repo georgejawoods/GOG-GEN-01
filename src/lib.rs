@@ -1,5 +1,5 @@
 use nih_plug::prelude::*;
-use nih_plug_egui::EguiState;
+use nih_plug_egui::{EguiState, create_egui_editor};
 use std::sync::Arc;
 
 mod editor;
@@ -12,6 +12,8 @@ pub enum Waveform {
     Square,
     WhiteNoise,
     Impulse,
+    Pulse,
+    Fold,
 }
 
 // Структура плагина
@@ -20,6 +22,7 @@ pub struct GogGen01 {
     editor_state: Arc<EguiState>,
     sample_rate: f32,
     phase: f32,
+    sub_phase: f32,
     noise_seed: u32,
 }
 
@@ -37,12 +40,21 @@ struct GogGen01Params {
 
     #[id = "gain"]
     pub gain: FloatParam,
+
+    #[id = "sub_gain"]
+    pub sub_gain: FloatParam,
+
+    #[id = "sub_waveform"]
+    pub sub_waveform: EnumParam<Waveform>,
+
+    #[id = "sub_octave"]
+    pub sub_octave: IntParam,
 }
 
 impl Default for GogGen01Params {
     fn default() -> Self {
         Self {
-            editor_state: EguiState::from_size(400, 320),
+            editor_state: EguiState::from_size(850, 500),
 
             waveform: EnumParam::new("Waveform", Waveform::Sine),
 
@@ -55,9 +67,9 @@ impl Default for GogGen01Params {
                     factor: FloatRange::skew_factor(-2.0),
                 },
             )
-	    .with_unit(" Hz")
-	    .with_step_size(0.1)
-	    .with_smoother(SmoothingStyle::Logarithmic(50.0)),
+	        .with_unit(" Hz")
+	        .with_step_size(0.1)
+	        .with_smoother(SmoothingStyle::Logarithmic(50.0)),
 	    
             gain: FloatParam::new(
                 "Gain",
@@ -67,8 +79,24 @@ impl Default for GogGen01Params {
                     max: 1.0, 
                 },
             ) 
-	    .with_step_size(0.01)
+	        .with_step_size(0.01)
             .with_smoother(SmoothingStyle::Linear(10.0)),
+
+            sub_gain: FloatParam::new(
+                "Sub Gain", 
+                0.0, 
+            FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_unit(" %")
+            .with_value_to_string(nih_plug::formatters::v2s_f32_percentage(2)),
+
+            sub_waveform: EnumParam::new("Sub Waveform", Waveform::Sine),
+
+            sub_octave: IntParam::new(
+                "Sub Octave", 
+                -1, 
+                IntRange::Linear { min: -3, max: -1 },    
+            ),   
         }
     }
 }
@@ -77,9 +105,10 @@ impl Default for GogGen01 {
     fn default() -> Self {
         Self { 
             params: Arc::new(GogGen01Params::default()),
-            editor_state: EguiState::from_size(700, 450),
+            editor_state: EguiState::from_size(850, 500),
             sample_rate: 44100.0,
             phase: 0.0,
+            sub_phase: 0.0,
             noise_seed: 34502,
         }
     }
@@ -105,7 +134,16 @@ impl Plugin for GogGen01 {
     type BackgroundTask = ();
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        editor::create(self.params.clone(), self.editor_state.clone())
+        let params = self.params.clone();
+
+        create_egui_editor(
+            self.editor_state.clone(),
+            (), 
+            |_, _| {}, 
+            move |egui_ctx, param_setter, _state| {
+                editor::build_ui(egui_ctx, &params, param_setter);
+            },
+        )
     }
 
     fn params(&self) -> Arc<dyn Params> {
@@ -137,9 +175,13 @@ impl Plugin for GogGen01 {
             // Расчёт сдвига фазы за один сэмпл
             let freq = self.params.freq.value();
             let ui_gain = self.params.gain.value();
+            let sub_gain = self.params.sub_gain.value();
+            let sub_wave = self.params.sub_waveform.value();
+            let sub_oct = self.params.sub_octave.value();
             let safe_gain = ui_gain * 0.5;
             let waveform = self.params.waveform.value();
 
+            let sub_freq_mult = 2.0_f32.powi(sub_oct);
             let phase_delta = freq / self.sample_rate;
 
             // Генерация значения синуса [-1.0 .. 1.0] (TAU = 2*PI)
@@ -167,7 +209,40 @@ impl Plugin for GogGen01 {
                 Waveform::Impulse => {
                     if self.phase < phase_delta { 1.0 } else { 0.0 }
                 }
+                Waveform::Pulse => {
+                    if self.phase < 0.25 { 1.0 } else { -1.0 }
+                }
+                Waveform::Fold => {
+                    ((self.phase * std::f32::consts::TAU).sin() * 2.5).sin()
+                }
             };
+
+            let sub_sample = match sub_wave {
+                Waveform::Sine => (self.sub_phase * std::f32::consts::TAU).sin(),
+                Waveform::Triangle => {
+                    if self.sub_phase < 0.5 { 4.0 * self.sub_phase - 1.0 } else { 3.0 - 4.0 * self.sub_phase }
+                }
+                Waveform::Sawtooth => 2.0 * self.sub_phase - 1.0,
+                Waveform::Square => {
+                    if self.sub_phase < 0.5 { 1.0 } else { -1.0 }
+                }
+                Waveform::WhiteNoise => {
+                    let noise = (self.noise_seed as f32 / u32::MAX as f32) * 2.0 - 1.0;
+                    self.noise_seed = self.noise_seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    noise
+                }
+                Waveform::Impulse => {
+                    if self.sub_phase < (phase_delta * sub_freq_mult) { 1.0 } else { 0.0 }
+                }
+                Waveform::Pulse => {
+                    if self.sub_phase < 0.25 { 1.0 } else { -1.0 }
+                }
+                Waveform::Fold => {
+                    ((self.sub_phase * std::f32::consts::TAU).sin() * 2.5).sin()
+                }
+            };
+
+            sample += sub_sample * sub_gain;
 
             // Ослабляем громкость до -20 дБ
             sample *= safe_gain;
@@ -178,10 +253,16 @@ impl Plugin for GogGen01 {
                 self.phase -= 1.0;
             }
 
+            self.sub_phase += phase_delta * sub_freq_mult;
+            if self.sub_phase >= 1.0 {
+                self.sub_phase -= 1.0;
+            }
+
             // Записываем сэмпл в стерео канал
             for sample_ref in channel_samples {
                 *sample_ref = sample;
             }
+
         }
 
         ProcessStatus::Normal
