@@ -1,5 +1,5 @@
 [package]
-name = "gog_gen_01"
+name = "gen-01"
 version = "0.1.0"
 edition = "2024"
 authors = ["GOGIK"]
@@ -10,9 +10,10 @@ crate-type = ["cdylib", "lib"]
 [dependencies]
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", features = ["standalone"] }
 nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+gog_common = { path = "../gog_common" }
 
 [[bin]]
-name = "gog_gen_01_desktop"
+name = "gen_01_desktop"
 path = "src/main.rs"
 
 [build-dependencies]

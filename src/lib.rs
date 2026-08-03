@@ -2,7 +2,7 @@ use nih_plug::prelude::*;
 use nih_plug_egui::{EguiState, create_egui_editor};
 use std::sync::Arc;
 
-mod editor;
+mod ui;
 
 #[derive(Enum, PartialEq, Clone, Copy, Debug)]
 pub enum Waveform {
@@ -17,8 +17,8 @@ pub enum Waveform {
 }
 
 // Структура плагина
-pub struct GogGen01 {
-    params: Arc<GogGen01Params>,
+pub struct Gen01 {
+    params: Arc<Gen01Params>,
     editor_state: Arc<EguiState>,
     sample_rate: f32,
     phase: f32,
@@ -28,7 +28,7 @@ pub struct GogGen01 {
 
 // Параметры (крутилки-вертелки)
 #[derive(Params)]
-struct GogGen01Params {
+struct Gen01Params {
     #[persist = "editor-state"]
     pub editor_state: Arc<EguiState>,
 
@@ -51,10 +51,10 @@ struct GogGen01Params {
     pub sub_octave: IntParam,
 }
 
-impl Default for GogGen01Params {
+impl Default for Gen01Params {
     fn default() -> Self {
         Self {
-            editor_state: EguiState::from_size(850, 500),
+            editor_state: EguiState::from_size(850, 535),
 
             waveform: EnumParam::new("Waveform", Waveform::Sine),
 
@@ -95,17 +95,17 @@ impl Default for GogGen01Params {
             sub_octave: IntParam::new(
                 "Sub Octave", 
                 -1, 
-                IntRange::Linear { min: -3, max: -1 },    
+                IntRange::Linear { min: -4, max: 4 },    
             ),   
         }
     }
 }
 
-impl Default for GogGen01 {
+impl Default for Gen01 {
     fn default() -> Self {
         Self { 
-            params: Arc::new(GogGen01Params::default()),
-            editor_state: EguiState::from_size(850, 500),
+            params: Arc::new(Gen01Params::default()),
+            editor_state: EguiState::from_size(850, 535),
             sample_rate: 44100.0,
             phase: 0.0,
             sub_phase: 0.0,
@@ -114,7 +114,7 @@ impl Default for GogGen01 {
     }
 }
 
-impl Plugin for GogGen01 {
+impl Plugin for Gen01 {
     // Фирменные метаданные
     const NAME: &'static str = "GOG // GEN-01";
     const VENDOR: &'static str = "GOGIK";
@@ -141,7 +141,7 @@ impl Plugin for GogGen01 {
             (), 
             |_, _| {}, 
             move |egui_ctx, param_setter, _state| {
-                editor::build_ui(egui_ctx, &params, param_setter);
+                ui::build_ui(egui_ctx, &params, param_setter);
             },
         )
     }
@@ -173,9 +173,9 @@ impl Plugin for GogGen01 {
     ) -> ProcessStatus {
         for channel_samples in buffer.iter_samples() {
             // Расчёт сдвига фазы за один сэмпл
-            let freq = self.params.freq.value();
-            let ui_gain = self.params.gain.value();
-            let sub_gain = self.params.sub_gain.value();
+            let freq = self.params.freq.smoothed.next();
+            let ui_gain = self.params.gain.smoothed.next();
+            let sub_gain = self.params.sub_gain.smoothed.next();
             let sub_wave = self.params.sub_waveform.value();
             let sub_oct = self.params.sub_octave.value();
             let safe_gain = ui_gain * 0.5;
@@ -271,7 +271,7 @@ impl Plugin for GogGen01 {
 
 // Экспорт в VST3 и CLAP
 // Реализация для VST3
-impl Vst3Plugin for GogGen01 {
+impl Vst3Plugin for Gen01 {
     const VST3_CLASS_ID: [u8; 16] = *b"GogikGen01Plg001";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[
         Vst3SubCategory::Fx,
@@ -280,7 +280,7 @@ impl Vst3Plugin for GogGen01 {
 }
 
 // Реализация для CLAP
-impl ClapPlugin for GogGen01 {
+impl ClapPlugin for Gen01 {
     const CLAP_ID: &'static str = "audio.gogik.gen-01";
     const CLAP_DESCRIPTION: Option<&'static str> = Some("GOGIK Test Signal Generator");
     const CLAP_MANUAL_URL: Option<&'static str> = Some("https://gogik-audio.github.io");
@@ -291,5 +291,5 @@ impl ClapPlugin for GogGen01 {
     ];
 }
 
-nih_export_vst3!(GogGen01);
-nih_export_clap!(GogGen01);
+nih_export_vst3!(Gen01);
+nih_export_clap!(Gen01);
