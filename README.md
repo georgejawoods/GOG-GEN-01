@@ -43,7 +43,7 @@
 **2. Клонирование и сборка:**
 
 ```bash
-git clone [https://github.com/georgejawoods/GOG-GEN-01.git](https://github.com/georgejawoods/GOG-GEN-01.git)
+git clone https://github.com/georgejawoods/GOG-GEN-01.git
 cd GOG-GEN-01
 
 # Сборка Release-версии (автоматически соберет VST3, CLAP и Standalone)
