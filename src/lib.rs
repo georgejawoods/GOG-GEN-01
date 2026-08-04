@@ -88,7 +88,8 @@ impl Default for Gen01Params {
             FloatRange::Linear { min: 0.0, max: 1.0 },
             )
             .with_unit(" %")
-            .with_value_to_string(nih_plug::formatters::v2s_f32_percentage(2)),
+            .with_value_to_string(nih_plug::formatters::v2s_f32_percentage(2))
+            .with_smoother(SmoothingStyle::Linear(10.0)),
 
             sub_waveform: EnumParam::new("Sub Waveform", Waveform::Sine),
 
