@@ -2,7 +2,7 @@
 
 ## GOG // GEN-01
 
-> **PLG-05 // UTILITY**  
+> **PLG-01 // UTILITY**  
 > *Техно-минимализм для саунд-дизайна. Разработано на чистом Rust.*
 
 ![Rust](https://img.shields.io/badge/Made%20with-Rust-black?style=for-the-badge&logo=rust)
